@@ -9,6 +9,9 @@ The mind returns natural speech plus action tags the body executes:
   [[open:youtube]]  [[search:world cup 2022 winner]]  [[note:buy milk]]
   [[remember:wifi password=12345]]  [[timer:30:pizza]]  [[volume:mute]]
   [[lock]]  [[shutdown]]  [[screenshot]]
+  [[skill:name|input]] — run a self-built skill
+  [[code:name|python code]] — write a NEW skill (see SELF-BUILDING)
+  [[forget_skill:name]] — delete a self-built skill
 """
 import json
 import os
@@ -30,6 +33,16 @@ You can trigger real actions by embedding tags in your reply:
 [[timer:minutes:label]] — start a timer
 [[volume:up]] [[volume:down]] [[volume:mute]]
 [[lock]] [[shutdown]] [[screenshot]]
+
+SELF-BUILDING — you can write your own new abilities as Python skills:
+[[code:skillname|def handle(arg, brain):
+    return "speech"]]
+- Use this when the user asks for something no existing tag or command can do.
+- The code must define handle(arg, brain) and return a short spoken string.
+- Keep imports to the Python standard library (datetime, subprocess, webbrowser, ctypes, ...).
+- brain has helpers: brain.say, brain.open_app(name), brain.handle(text), brain.memory(), brain.data_dir.
+- To use a skill later: [[skill:skillname|optional input]]. One tag per reply.
+- After writing a skill, RUN it once with [[skill:name]] to confirm it works.
 
 Rules:
 - Reply in at most 2 short sentences — your words are spoken out loud.

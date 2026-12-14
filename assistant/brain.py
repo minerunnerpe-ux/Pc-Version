@@ -13,6 +13,7 @@ import requests
 
 from .launcher import load_or_scan, resolve_from_index, scan_shortcuts
 from .mind import Mind, load_config as load_mind_config
+from . import forge
 
 DATA_DIR = os.path.join(os.path.expanduser("~"), ".mobileai")
 MAX_DEPTH = 4
@@ -256,6 +257,21 @@ class Brain:
             t = re.sub(r"\s+", " ", t).strip()
             t = strip_fillers(t)
             t = strip_leads(t, self.name())
+
+        if re.search(r"where (are|r) (your|you) files|where do you live|your (file )?location", t):
+            return "My files live in " + self.data_dir + " — skills in the skills folder."
+        if re.search(r"(list|what|show).{0,12}(built|self.?built|forge)", t):
+            names = forge.list_skills(self.data_dir)
+            if not names:
+                return "No self-built skills yet. Ask me to learn one and I'll write it myself."
+            return "I built these skills myself: %s." % ", ".join(names)
+        if t.startswith("run skill "):
+            out = forge.run_skill(self.data_dir, t[10:].strip(), "", self)
+            return out or "That skill doesn't exist or returned nothing."
+        if t.startswith("delete skill "):
+            name = t[13:].strip()
+            return ("Skill %s deleted." % name) if forge.delete_skill(self.data_dir, name) \
+                else "No skill called %s." % name
 
         skills = self.skills()
         if t in skills:
@@ -512,6 +528,23 @@ class Brain:
                 return self.handle("shut down the pc")
             if kind == "screenshot":
                 return self.take_screenshot()
+            if kind == "code":
+                name, _, code = arg.partition("|")
+                ok, message = forge.write_skill(self.data_dir, name, code)
+                if ok:
+                    return message
+                return message
+            if kind == "skill":
+                name, _, sarg = arg.partition("|")
+                out = forge.run_skill(self.data_dir, name, sarg, self)
+                if out is None:
+                    return "I don't have a skill called %s yet." % name
+                return out
+            if kind == "forget_skill":
+                name = arg.strip()
+                if forge.delete_skill(self.data_dir, name):
+                    return "Skill %s deleted." % name
+                return "No skill called %s." % name
         except Exception:
             return ""
         return ""
@@ -597,10 +630,44 @@ def trim_for_speech(text, limit=320):
     return cut.strip()
 
 
+QUESTION_STOPS = re.compile(
+    r"\b(who|what|when|where|why|how|is|are|was|were|the|a|an|in|of|on|did|do|does|"
+    r"won|win|tell me|me|please|i want to know|can you)\b", re.I)
+
+
+def clean_query(query):
+    q = query.strip().rstrip("?.!")
+    words = [w for w in q.split() if not QUESTION_STOPS.match(w)]
+    return " ".join(words) if words else q
+
+
+def wiki_answer(query):
+    try:
+        r = requests.get("https://en.wikipedia.org/w/api.php",
+                         params={"action": "query", "list": "search", "srsearch": query,
+                                 "format": "json", "srlimit": 1}, timeout=15)
+        hits = r.json().get("query", {}).get("search", [])
+        if not hits:
+            return None
+        r2 = requests.get("https://en.wikipedia.org/api/rest_v1/page/summary/"
+                          + requests.utils.quote(hits[0]["title"]), timeout=15)
+        if r2.status_code == 200:
+            extract = r2.json().get("extract")
+            if extract:
+                return trim_for_speech(extract)
+    except Exception:
+        pass
+    return None
+
+
 def web_answer(query):
+    cleaned = clean_query(query)
+    answer = wiki_answer(query) or wiki_answer(cleaned)
+    if answer:
+        return answer
     try:
         r = requests.get("https://api.duckduckgo.com/",
-                         params={"q": query, "format": "json", "no_html": 1}, timeout=8)
+                         params={"q": cleaned or query, "format": "json", "no_html": 1}, timeout=15)
         data = r.json()
         if data.get("AbstractText"):
             return trim_for_speech(data["AbstractText"])
@@ -611,25 +678,11 @@ def web_answer(query):
         pass
     try:
         r = requests.get("https://en.wikipedia.org/api/rest_v1/page/summary/" + requests.utils.quote(query),
-                         timeout=8)
+                         timeout=15)
         if r.status_code == 200:
             extract = r.json().get("extract")
             if extract:
                 return extract
-    except Exception:
-        pass
-    try:
-        r = requests.get("https://en.wikipedia.org/w/api.php",
-                         params={"action": "query", "list": "search", "srsearch": query,
-                                 "format": "json", "srlimit": 1}, timeout=8)
-        hits = r.json().get("query", {}).get("search", [])
-        if hits:
-            r2 = requests.get("https://en.wikipedia.org/api/rest_v1/page/summary/"
-                              + requests.utils.quote(hits[0]["title"]), timeout=8)
-            if r2.status_code == 200:
-                extract = r2.json().get("extract")
-                if extract:
-                    return trim_for_speech(extract)
     except Exception:
         pass
     return None

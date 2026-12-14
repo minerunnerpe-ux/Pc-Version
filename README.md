@@ -85,3 +85,19 @@ Once `mind.json` exists the brain uses it automatically for anything the reflexe
 don't recognize. It can speak naturally AND act: it emits action tags like
 `[[open:chrome]]`, `[[note:buy milk]]`, `[[timer:10:tea]]`, `[[remember:k=v]]`,
 `[[volume:down]]`, `[[screenshot]]` — the body executes them.
+
+## Self-building skills
+
+When the mind is on, Max can write his own Python skills — no restart, no code from you:
+
+```
+you> I want you to be able to cheer me up
+Max> Done — I wrote a "hype" skill and ran it: Let's go! You've got this.
+you> what built skills do you have
+Max> I built these skills myself: hype.
+```
+
+Skills live in `C:\Users\<you>\.mobileai\skills\` as plain `.py` files, each
+defining `handle(arg, brain)` that returns what Max says. Edit them yourself too —
+they hot-reload on the next use. `run skill <name>`, `delete skill <name>`,
+`where are your files` work as spoken commands.

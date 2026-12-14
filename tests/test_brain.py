@@ -188,3 +188,52 @@ def test_execute_action_note_and_remember():
     out2 = b.execute_action("remember", "birthday=may 5")
     assert out2 == "Remembered."
     assert b.memory()["birthday"] == "may 5"
+
+
+def test_forge_write_load_run():
+    from assistant import forge
+    d = tempfile.mkdtemp()
+    code = 'def handle(arg, brain):\n    return "Dice says " + (arg or "nothing")'
+    ok, msg = forge.write_skill(d, "dice!", code)
+    assert ok, msg
+    out = forge.run_skill(d, "dice", "six", brain=None)
+    assert out == "Dice says six"
+
+
+def test_forge_rejects_bad_code():
+    from assistant import forge
+    d = tempfile.mkdtemp()
+    ok, _ = forge.write_skill(d, "broken", "def handle(arg  return 1")
+    assert not ok
+    ok2, _ = forge.write_skill(d, "shady", "import shutil\nshutil.rmtree('C:/')")
+    assert not ok2
+
+
+def test_forge_hot_reload():
+    from assistant import forge
+    d = tempfile.mkdtemp()
+    forge.write_skill(d, "echo", "def handle(arg, brain):\n    return 'v1'")
+    assert forge.run_skill(d, "echo", "", None) == "v1"
+    forge.write_skill(d, "echo", "def handle(arg, brain):\n    return 'v2'")
+    assert forge.run_skill(d, "echo", "", None) == "v2"
+
+
+def test_execute_action_code_and_skill():
+    b = make_brain()
+    out = b.execute_action("code", "coin|def handle(arg, brain):\n    return 'flipped ' + (arg or 'it')")
+    assert "coin" in out
+    out2 = b.execute_action("skill", "coin|now")
+    assert out2 == "flipped now"
+
+
+def test_forge_routes_in_brain():
+    b = make_brain()
+    assert "files live in" in b.handle("where are your files")
+    assert "No self-built skills" in b.handle("show your built skills")
+
+
+def test_clean_query_stops():
+    from assistant.brain import clean_query
+    assert clean_query("who won the world cup in 2022?") == "world cup 2022"
+    assert clean_query("what is python") == "python"
+    assert clean_query("hello") == "hello"
