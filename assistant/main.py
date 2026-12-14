@@ -3,6 +3,7 @@
 Text mode (no microphone needed):   python -m assistant.main --text
 Voice mode (mic + speakers):        python -m assistant.main
 """
+import os
 import sys
 import time
 
@@ -66,8 +67,21 @@ def main():
     mind = Mind(brain.data_dir, name_provider=brain.name)
     brain.mind = mind
     if mind.disabled_reason:
-        print("[mind] off (%s) - reflexes only" % mind.disabled_reason)
-        print("[mind] to enable: edit ~/.mobileai/mind.json with a Groq key or Ollama")
+        print()
+        print("=" * 62)
+        print("  MIND IS OFF — Max is running on reflexes only right now.")
+        print("  No personality, no skill-building, no real answers.")
+        print("  Fix: get a FREE key at https://console.groq.com")
+        print("  Then put it in this file:")
+        if os.name == "nt":
+            print("    C:\\Users\\<you>\\.mobileai\\mind.json")
+        else:
+            print("    ~/.mobileai/mind.json")
+        print('  Content: {"provider": "groq", "model": "llama-3.3-70b-versatile",')
+        print('            "api_key": "gsk_..."}')
+        print("  Then restart Max. It takes 2 minutes.")
+        print("=" * 62)
+        print()
 
     if "--text" in sys.argv:
         run_text(brain, mouth)

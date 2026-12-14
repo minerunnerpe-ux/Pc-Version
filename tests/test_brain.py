@@ -237,3 +237,55 @@ def test_clean_query_stops():
     assert clean_query("who won the world cup in 2022?") == "world cup 2022"
     assert clean_query("what is python") == "python"
     assert clean_query("hello") == "hello"
+
+
+class FakeMind:
+    mode = "mind_first"
+    disabled_reason = None
+
+    def __init__(self, speech, actions):
+        self.speech = speech
+        self.actions = actions
+        self.calls = []
+
+    def think(self, command):
+        self.calls.append(command)
+        return self.speech, self.actions
+
+
+def test_mind_first_takes_over():
+    b = make_brain()
+    b.mind = FakeMind("Morning! You look awake for once.", [])
+    r = b.handle("hello")
+    assert "awake" in r
+    assert b.mind.calls == ["hello"]
+
+
+def test_mind_first_executes_actions():
+    b = make_brain()
+    b.mind = FakeMind("On it.", [("note", "buy bread")])
+    r = b.handle("remind me to buy bread")
+    assert "buy bread" in b.read_notes()
+
+
+def test_mind_first_skips_learning_commands():
+    b = make_brain()
+    mind = FakeMind("nope", [])
+    b.mind = mind
+    b.handle("learn that pizza time means set a timer for 30 minutes")
+    assert mind.calls == []
+
+
+def test_reflex_first_mode_still_works():
+    b = make_brain()
+    mind = FakeMind("nope", [])
+    mind.mode = "reflex_first"
+    b.mind = mind
+    assert "It's" in b.handle("what time is it")
+    assert mind.calls == []
+
+
+def test_mind_fails_falls_back_to_reflexes():
+    b = make_brain()
+    b.mind = FakeMind(None, [])
+    assert "It's" in b.handle("what time is it")

@@ -283,6 +283,17 @@ class Brain:
             return "Nothing to repeat yet."
         self.last_action_command = t
 
+        if self.mind and self.mind.mode == "mind_first" and depth == 0 \
+                and not t.startswith(("learn that", "forget ")):
+            speech, actions = self.mind.think(raw.strip())
+            if speech is not None:
+                results = []
+                for kind, arg in actions:
+                    outcome = self.execute_action(kind, arg)
+                    if outcome:
+                        results.append(outcome)
+                return " ".join(x for x in ([speech] + results) if x)
+
         hour = datetime.datetime.now().hour
         if re.search(r"\b(hello|hi|hey|good morning|good afternoon|good evening)\b", t):
             part = "Good morning" if hour < 12 else "Good afternoon" if hour < 18 else "Good evening"
