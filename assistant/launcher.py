@@ -4,6 +4,7 @@ import json
 import os
 import time
 
+
 def levenshtein(a, b):
     if a == b:
         return 0
@@ -106,18 +107,6 @@ WINDOWS_APPS = {
     "microsoft store": ["ms-windows-store:"], "store": ["ms-windows-store:"],
     "terminal": ["wt"], "vscode": ["code"], "code": ["code"],
 }
-
-
-def levenshtein(a, b):
-    if len(a) < len(b):
-        a, b = b, a
-    prev = list(range(len(b) + 1))
-    for i, ca in enumerate(a):
-        cur = [i + 1]
-        for j, cb in enumerate(b):
-            cur.append(min(prev[j + 1] + 1, cur[j] + 1, prev[j] + (ca != cb)))
-        prev = cur
-    return prev[-1]
 
 
 def resolve_target(name):

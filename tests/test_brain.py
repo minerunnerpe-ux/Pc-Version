@@ -1,14 +1,12 @@
-import json
 import os
 import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from assistant.body import Body, trim_for_speech, clean_query
+from assistant import forge, sync
+from assistant.body import Body, clean_query, trim_for_speech
 from assistant.mind import parse_actions
-from assistant import forge
-from assistant import sync
 
 
 def make_body():

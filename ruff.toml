@@ -1,0 +1,15 @@
+# Max is a defensive assistant: every external call is wrapped in a broad
+# except on purpose — it must never crash mid-command. These rules are off
+# by design; everything else stays on.
+line-length = 120
+target-version = "py310"
+
+[lint]
+select = ["E4", "E7", "E9", "F", "I"]
+ignore = [
+    "BLE001",  # broad except is intentional
+    "S110",    # try-except-pass is intentional
+    "UP031",   # % formatting kept for consistency
+    "FURB167", # re.I alias is fine
+    "RUF059",
+]

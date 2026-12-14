@@ -12,11 +12,12 @@ import subprocess
 import sys
 import threading
 import time
+from urllib.parse import quote as url_quote
 
 import requests
 
-from .launcher import load_or_scan, resolve_from_index, resolve_target
 from . import forge
+from .launcher import load_or_scan, resolve_from_index, resolve_target
 
 DATA_DIR = os.path.join(os.path.expanduser("~"), ".mobileai")
 
@@ -33,7 +34,7 @@ def trim_for_speech(text, limit=320):
 
 QUESTION_STOPS = re.compile(
     r"\b(who|what|when|where|why|how|is|are|was|were|the|a|an|in|of|on|did|do|does|"
-    r"won|win|tell me|me|please|i want to know|can you)\b", re.I)
+    r"won|win|tell me|me|please|i want to know|can you)\b", re.IGNORECASE)
 
 
 def clean_query(query):
@@ -51,7 +52,7 @@ def wiki_answer(query):
         if not hits:
             return None
         r2 = requests.get("https://en.wikipedia.org/api/rest_v1/page/summary/"
-                          + requests.utils.quote(hits[0]["title"]), timeout=15)
+                          + url_quote(hits[0]["title"]), timeout=15)
         if r2.status_code == 200:
             extract = r2.json().get("extract")
             if extract:
@@ -78,7 +79,7 @@ def web_answer(query):
     except Exception:
         pass
     try:
-        r = requests.get("https://en.wikipedia.org/api/rest_v1/page/summary/" + requests.utils.quote(query),
+        r = requests.get("https://en.wikipedia.org/api/rest_v1/page/summary/" + url_quote(query),
                          timeout=15)
         if r.status_code == 200:
             extract = r.json().get("extract")
@@ -160,14 +161,10 @@ class Body:
             return "Screenshots need: pip install pyautogui"
 
     def open_app(self, name):
-        if sys.platform != "win32" and "/" not in name and "." not in name:
-            target = None
-        else:
-            target = None
         try:
             resolved = resolve_target(name)
             if resolved is not None:
-                kind, val = resolved
+                _, val = resolved
                 if sys.platform == "win32":
                     os.startfile(val)
                 else:
@@ -191,6 +188,7 @@ class Body:
     def set_volume(self, direction):
         try:
             from ctypes import POINTER, cast
+
             from comtypes import CLSCTX_ALL
             from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
             devices = AudioUtilities.GetSpeakers()
@@ -233,10 +231,12 @@ class Body:
             import psutil
             ram = "%d GB" % round(psutil.virtual_memory().total / (1024 ** 3))
         except Exception:
-            try:
-                ram = "%d GB" % round(os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES') / (1024 ** 3))
-            except Exception:
-                pass
+            sysconf = getattr(os, "sysconf", None)
+            if sysconf:
+                try:
+                    ram = "%d GB" % round(sysconf("SC_PAGE_SIZE") * sysconf("SC_PHYS_PAGES") / (1024 ** 3))
+                except Exception:
+                    ram = "unknown"
         return "OS %s, %s RAM, CPU %s" % (platform.system(), ram, platform.processor())
 
     def run(self, kind, arg):

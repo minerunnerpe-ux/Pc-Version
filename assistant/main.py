@@ -8,7 +8,6 @@ whole brain — local, offline, no API keys, no scripted lines.
 Memory syncs between PC and phone through a private GitHub Gist
 (see ~/.mobileai/sync.json) whenever both are online.
 """
-import os
 import sys
 import threading
 import time

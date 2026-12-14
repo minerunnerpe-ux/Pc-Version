@@ -39,7 +39,7 @@ def ensure_model(progress=lambda s: None):
 
 class Ear:
     def __init__(self, progress=lambda s: None):
-        from vosk import Model, KaldiRecognizer
+        from vosk import KaldiRecognizer, Model
         path = ensure_model(progress)
         self.model = Model(path)
         self.rec = KaldiRecognizer(self.model, SAMPLE_RATE)
