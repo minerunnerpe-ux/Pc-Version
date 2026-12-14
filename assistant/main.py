@@ -7,6 +7,7 @@ import sys
 import time
 
 from .brain import Brain
+from .mind import Mind
 from .mouth import Mouth
 
 
