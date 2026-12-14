@@ -2,7 +2,7 @@
 
 Skills live in <data_dir>/skills/<name>.py. Each skill defines:
 
-    def handle(arg, brain):
+    def handle(arg, body):
         return "text to speak"
 
 New or edited skills load instantly — no restart. The body never trusts
@@ -82,13 +82,13 @@ def load_skill(data_dir, name):
         return None
 
 
-def run_skill(data_dir, name, arg, brain):
+def run_skill(data_dir, name, arg, body):
     """Run a skill's handle(arg, brain). Returns the speech or None."""
     mod = load_skill(data_dir, name)
     if mod is None or not hasattr(mod, "handle"):
         return None
     try:
-        out = mod.handle(arg, brain)
+        out = mod.handle(arg, body)
         return str(out) if out is not None else None
     except Exception as e:
         return "Skill %s failed: %s" % (safe_name(name), e)

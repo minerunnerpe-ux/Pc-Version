@@ -82,3 +82,68 @@ def resolve_from_index(name, index):
     if best and best_d <= (2 if len(key) >= 6 else 1):
         return best[1]
     return None
+
+
+WEBSITES = {
+    "youtube": "https://www.youtube.com", "yt": "https://www.youtube.com",
+    "whatsapp": "https://web.whatsapp.com", "whatsapp web": "https://web.whatsapp.com",
+    "facebook": "https://www.facebook.com", "instagram": "https://www.instagram.com",
+    "twitter": "https://x.com", "x": "https://x.com",
+    "github": "https://www.github.com", "gmail": "https://mail.google.com",
+    "google": "https://www.google.com", "maps": "https://www.google.com/maps",
+    "netflix": "https://www.netflix.com", "reddit": "https://www.reddit.com",
+    "chatgpt": "https://www.chatgpt.com", "telegram": "https://web.telegram.org",
+}
+
+WINDOWS_APPS = {
+    "chrome": ["chrome"], "google chrome": ["chrome"],
+    "edge": ["msedge"], "notepad": ["notepad"], "calculator": ["calc"],
+    "calc": ["calc"], "explorer": ["explorer"], "files": ["explorer"],
+    "file explorer": ["explorer"], "cmd": ["cmd"], "command prompt": ["cmd"],
+    "powershell": ["powershell"], "paint": ["mspaint"], "word": ["winword"],
+    "excel": ["excel"], "spotify": ["spotify"], "discord": ["discord"],
+    "steam": ["steam"], "task manager": ["taskmgr"], "settings": ["ms-settings:"],
+    "microsoft store": ["ms-windows-store:"], "store": ["ms-windows-store:"],
+    "terminal": ["wt"], "vscode": ["code"], "code": ["code"],
+}
+
+
+def levenshtein(a, b):
+    if len(a) < len(b):
+        a, b = b, a
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a):
+        cur = [i + 1]
+        for j, cb in enumerate(b):
+            cur.append(min(prev[j + 1] + 1, cur[j] + 1, prev[j] + (ca != cb)))
+        prev = cur
+    return prev[-1]
+
+
+def resolve_target(name):
+    """Find an app or website by loose name. Returns ('web'|'exe', target) or None."""
+    key = name.lower().strip().rstrip("?.!")
+    table = {}
+    for k, v in WEBSITES.items():
+        table[k] = ("web", v)
+    for k, v in WINDOWS_APPS.items():
+        table.setdefault(k, ("exe", v[0]))
+    if key in table:
+        return table[key]
+    contained = [(k, v) for k, v in table.items() if k in key]
+    if contained:
+        contained.sort(key=lambda kv: (key.index(kv[0]), -len(kv[0])))
+        return contained[0][1]
+    best, best_d = None, 10
+    for k, v in table.items():
+        d = levenshtein(key, k)
+        if d < best_d:
+            best_d, best = d, (k, v)
+    if best is None:
+        return None
+    matched_key, matched = best
+    if best_d <= (2 if len(key) >= 6 else 1):
+        return matched
+    if matched_key in key or key in matched_key:
+        return matched
+    return None

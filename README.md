@@ -1,103 +1,59 @@
-# PC Version — Mobile AI on your computer
+# Max — PC version
 
-Same assistant as the phone app. Same brain, same memory, same personality —
-new body: your Windows PC.
+A person living on your PC. Terminal only — no UI, no bloat. Speaks English
+and Egyptian Arabic. **The entire brain is local** (Ollama): no API keys,
+no accounts, no internet needed to think, zero scripted replies.
 
-## Quick start (5 minutes)
+## One-time setup
 
-1. Install [Python 3.11+](https://www.python.org/downloads/) — check "Add Python to PATH" during install.
-2. Open Command Prompt in this folder and run:
+1. Install Ollama: https://ollama.com/download
+2. In a terminal:
+   ```
+   ollama pull llama3.2
+   ```
+   (~2 GB download, one time. If your internet cuts, run the same command
+   again — it resumes where it stopped.)
+3. Python packages:
    ```
    pip install -r requirements.txt
-   python -m assistant.main --text
-   ```
-3. Type commands. No microphone needed. Example:
-   ```
-   you> what time is it
-   you> note that buy milk
-   you> learn that pizza time means set a timer for 30 minutes
    ```
 
-## Voice mode (the real Jarvis)
+## Run
 
 ```
-pip install pyaudio pycaw
-python -m assistant.main
-```
-Say **"hey Mobile AI"** (or the name you taught him) → beep → command.
-The first run downloads the voice model (~40 MB, one time).
-
-## What he can do on PC
-
-- Open programs: "open chrome", "open calculator", "open spotify"
-- Answer questions out loud (web search, screen untouched)
-- Timers, reminders, notes, memory ("remember that X is Y")
-- Math, unit conversion, time, date, system info
-- Lock / sleep / shut down the PC by voice (30-second cancel window)
-- Volume up / down / mute (needs `pip install pycaw`)
-- Learn new skills: "learn that X means Y"
-- **Phone link**: watch for commands sent from your phone (see below)
-
-## The phone link (Jarvis mode)
-
-The PC watches `link/inbox.json` in this repo. Your phone writes a command
-there; the PC executes it and replies to `link/outbox.json`.
-
-Run on the PC:
-```
-set GITHUB_TOKEN=your_token
-python -m assistant.link
+python -m assistant.main --text     ← type to Max
+python -m assistant.main            ← voice (mic + speakers)
 ```
 
-## Same memory as the phone
+If Ollama isn't running, Max tells you at startup and exits — nothing works
+without the mind, by design. There are no scripted fallback lines.
 
-He stores skills, memory and notes in `~/.mobileai/` using the same file
-formats as the Android app — copy those files over and the PC knows
-everything the phone knows.
+## What Max can do
 
-## Give it a mind (LLM, optional)
+Everything goes through the mind — he decides, the body executes:
 
-Without setup the assistant runs on fast built-in reflexes. To make it understand
-anything you say — not just commands — create `C:\Users\<you>\.mobileai\mind.json`:
+- Real conversation, opinions, jokes, in English or Egyptian Arabic
+- Open any program or website ("open youtube", "refresh apps" re-scans)
+- Search the web out loud (Wikipedia/DuckDuckGo, speech-length answers)
+- Notes, memory (facts he keeps across sessions), timers, screenshots
+- Volume, lock, sleep, shutdown (and cancel shutdown)
+- **Builds his own new abilities as Python** when you ask for something new —
+  saved to `~/.mobileai/skills/`, hot-loaded, no restart
 
-```json
-{
-  "provider": "groq",
-  "model": "llama-3.3-70b-versatile",
-  "api_key": "gsk_your_key_here"
-}
-```
+## Shared memory (PC ↔ phone, zero third-party apps)
 
-- **Groq (recommended for slow internet)** — free key from
-  [console.groq.com](https://console.groq.com). Only tiny text goes online
-  (kilobytes per question), answers come back in under a second.
-- **Ollama (fully offline, unlimited)** — install from [ollama.com](https://ollama.com),
-  run `ollama pull llama3.2`, then use:
+Both devices share one memory through a private GitHub Gist — GitHub is
+already the system this project lives on, nothing else to install:
 
-```json
-{
-  "provider": "ollama",
-  "model": "llama3.2"
-}
-```
+1. Create a token: https://github.com/settings/tokens → *Generate new token
+   (classic)* → tick only the `gist` scope → copy it.
+2. On the PC, create `C:\Users\<you>\.mobileai\sync.json`:
+   ```json
+   {"token": "github_pat_...", "gist_id": ""}
+   ```
+3. Start Max once — the private gist is created automatically and its id is
+   written back into `sync.json`.
+4. Copy the same file (with the filled `gist_id`) onto the phone's app data.
 
-Once `mind.json` exists the brain uses it automatically for anything the reflexes
-don't recognize. It can speak naturally AND act: it emits action tags like
-`[[open:chrome]]`, `[[note:buy milk]]`, `[[timer:10:tea]]`, `[[remember:k=v]]`,
-`[[volume:down]]`, `[[screenshot]]` — the body executes them.
-
-## Self-building skills
-
-When the mind is on, Max can write his own Python skills — no restart, no code from you:
-
-```
-you> I want you to be able to cheer me up
-Max> Done — I wrote a "hype" skill and ran it: Let's go! You've got this.
-you> what built skills do you have
-Max> I built these skills myself: hype.
-```
-
-Skills live in `C:\Users\<you>\.mobileai\skills\` as plain `.py` files, each
-defining `handle(arg, brain)` that returns what Max says. Edit them yourself too —
-they hot-reload on the next use. `run skill <name>`, `delete skill <name>`,
-`where are your files` work as spoken commands.
+While online, each device syncs every 5 minutes. Merge rule: newest edit
+wins per fact — offline changes are never lost.

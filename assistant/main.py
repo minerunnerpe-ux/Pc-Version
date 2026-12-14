@@ -1,15 +1,25 @@
-"""Mobile AI on PC — same person as the phone app.
+"""Max — a person living on this PC. Terminal only, no fancy stuff.
 
-Text mode (no microphone needed):   python -m assistant.main --text
-Voice mode (mic + speakers):        python -m assistant.main
+Text mode (type, no mic):   python -m assistant.main --text
+Voice mode (mic+speakers):  python -m assistant.main
+
+Requirements: Ollama installed + `ollama pull llama3.2` once. That's the
+whole brain — local, offline, no API keys, no scripted lines.
+Memory syncs between PC and phone through a private GitHub Gist
+(see ~/.mobileai/sync.json) whenever both are online.
 """
 import os
 import sys
+import threading
 import time
 
-from .brain import Brain
+import requests
+
+from .body import Body
 from .mind import Mind
-from .mouth import Mouth
+from .sync import configured, sync_once
+
+SYNC_EVERY = 300
 
 
 def beep():
@@ -18,75 +28,112 @@ def beep():
             import winsound
             winsound.Beep(880, 120)
         else:
-            print("\a")
+            print("\a", end="", flush=True)
     except Exception:
-        print("\a")
+        pass
 
 
-def run_text(brain, mouth):
-    print("=== %s — text mode. Type a command, or 'quit' to exit. ===" % brain.name())
-    while True:
-        try:
-            line = input("you> ").strip()
-        except (EOFError, KeyboardInterrupt):
-            break
-        if not line:
-            continue
-        if line.lower() in ("quit", "exit"):
-            break
-        reply = brain.handle(line)
-        if reply:
-            mouth.speak(reply)
+def ollama_running(url):
+    try:
+        return requests.get(url.rstrip("/") + "/api/tags", timeout=4).status_code == 200
+    except Exception:
+        return False
 
 
-def run_voice(brain, mouth):
-    from .ear import Ear
-    ear = Ear(progress=mouth.speak)
-    wake = "hey " + brain.name().lower().strip()
-    wake_words = {w for w in wake.replace("hey mobile ai", "hey phone").split() if len(w) > 2}
-    print("=== Listening for '%s' — Ctrl+C to stop. ===" % wake)
-    while True:
-        text = ear.listen_once(seconds=5.0)
-        if not text:
-            continue
-        lowered = text.lower()
-        if any(w in lowered for w in wake_words):
-            beep()
-            mouth.speak("Yes?")
-            command = ear.listen_once(seconds=7.0)
-            if command:
-                reply = brain.handle(command)
-                if reply:
-                    mouth.speak(reply)
-        time.sleep(0.2)
+def start_sync_loop(body):
+    if not configured(body.data_dir):
+        return
+
+    def loop():
+        while True:
+            sync_once(body)
+            time.sleep(SYNC_EVERY)
+
+    t = threading.Thread(target=loop, daemon=True)
+    t.start()
 
 
 def main():
-    mouth = Mouth()
-    brain = Brain(say=mouth.speak)
-    mind = Mind(brain.data_dir, name_provider=brain.name)
-    brain.mind = mind
-    if mind.disabled_reason:
-        print()
-        print("=" * 62)
-        print("  MIND IS OFF — Max is running on reflexes only right now.")
-        print("  No personality, no skill-building, no real answers.")
-        print("  Fix: get a FREE key at https://console.groq.com")
-        print("  Then put it in this file:")
-        if os.name == "nt":
-            print("    C:\\Users\\<you>\\.mobileai\\mind.json")
-        else:
-            print("    ~/.mobileai/mind.json")
-        print('  Content: {"provider": "groq", "model": "llama-3.3-70b-versatile",')
-        print('            "api_key": "gsk_..."}')
-        print("  Then restart Max. It takes 2 minutes.")
-        print("=" * 62)
-        print()
+    text_only = "--text" in sys.argv
+    body = Body(say=lambda s: print("Max: " + s) if not text_only else None)
 
-    if "--text" in sys.argv:
-        run_text(brain, mouth)
+    cfg_url = "http://localhost:11434"
+    try:
+        from .mind import load_config
+        cfg_url = load_config(body.data_dir).get("url") or cfg_url
+    except Exception:
+        pass
+
+    if not ollama_running(cfg_url):
+        print("=" * 62)
+        print("  Ollama is not running — that's Max's whole brain.")
+        print("  One-time setup, no accounts, no API keys:")
+        print("    1. Install from https://ollama.com/download")
+        print("    2. In a terminal:  ollama pull llama3.2")
+        print("       (about 2 GB, one time — it resumes if your internet cuts)")
+        print("    3. Keep Ollama running, then start Max again.")
+        print("=" * 62)
+        sys.exit(1)
+
+    mind = Mind(body, name_provider=lambda: body.memory().get("_name", "Max"))
+    body.say("")
+
+    start_sync_loop(body)
+
+    if text_only:
+        print("=== Max — text mode. Type anything, or 'quit' to exit. ===")
+        while True:
+            try:
+                you = input("you> ").strip()
+            except (EOFError, KeyboardInterrupt):
+                break
+            if not you:
+                continue
+            if you.lower() in ("quit", "exit"):
+                break
+            speech, actions = mind.think(you)
+            if speech is None:
+                err = mind.last_error or "unknown"
+                print("Max: (mind hiccup: %s)" % err[:120])
+                continue
+            outcomes = []
+            for kind, arg in actions:
+                out = body.run(kind, arg)
+                if out:
+                    outcomes.append(out)
+            reply = " ".join(x for x in ([speech] + outcomes) if x)
+            print("Max: " + reply if reply else "Max: (done)")
     else:
-        run_voice(brain, mouth)
+        from .ear import Ear
+        from .mouth import Mouth
+
+        mouth = Mouth()
+        body.say = lambda s: mouth.speak(s) if s else None
+        ear = Ear()
+
+        def handle(cmd):
+            speech, actions = mind.think(cmd)
+            if speech is None:
+                mouth.speak("I couldn't reach my mind just now.")
+                return
+            outcomes = []
+            for kind, arg in actions:
+                out = body.run(kind, arg)
+                if out:
+                    outcomes.append(out)
+            reply = " ".join(x for x in ([speech] + outcomes) if x)
+            if reply:
+                mouth.speak(reply)
+
+        print("=== Max — voice mode. Ctrl+C to stop. ===")
+        try:
+            while True:
+                heard = ear.listen_once()
+                if heard:
+                    beep()
+                    handle(heard)
+        except KeyboardInterrupt:
+            pass
 
 
 if __name__ == "__main__":
