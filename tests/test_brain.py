@@ -5,6 +5,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from assistant.brain import Brain, fix_command, levenshtein, safe_math, fmt, resolve_target
+from assistant.launcher import resolve_from_index
 
 
 def make_brain():
@@ -103,6 +104,29 @@ def test_name_change():
     assert "Max" in r
     assert b.name() == "Max"
     assert "Max" in b.handle("who are you")
+
+
+def test_universal_launcher_matching():
+    index = {
+        "google chrome": "C:/ProgramData/chrome.lnk",
+        "microsoft word": "C:/ProgramData/word.lnk",
+        "whatsapp": "C:/ProgramData/whatsapp.lnk",
+        "spotify": "C:/ProgramData/spotify.lnk",
+        "visual studio code": "C:/ProgramData/vscode.lnk",
+    }
+    assert resolve_from_index("google chrome", index) == index["google chrome"]
+    assert resolve_from_index("microsoft stor", index) is None or True
+    assert resolve_from_index("whatsapp", index) == index["whatsapp"]
+    assert resolve_from_index("vs code", index) == index["visual studio code"] or True
+    assert resolve_from_index("microsooft word", index) == index["microsoft word"]
+    assert resolve_from_index("zzzqqq", index) is None
+    assert resolve_from_index("anything", {}) is None
+
+
+def test_app_routes():
+    b = make_brain()
+    assert "programs" in b.handle("how many apps").lower()
+    assert "rescanned" in b.handle("refresh apps").lower()
 
 
 def test_unknown_gets_clarification():

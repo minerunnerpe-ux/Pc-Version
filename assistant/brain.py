@@ -11,6 +11,8 @@ import datetime
 import platform
 import requests
 
+from .launcher import load_or_scan, resolve_from_index, scan_shortcuts
+
 DATA_DIR = os.path.join(os.path.expanduser("~"), ".mobileai")
 MAX_DEPTH = 4
 
@@ -382,6 +384,18 @@ class Brain:
                 os.remove(self.notes_file)
             return "Notes cleared."
 
+        if "refresh apps" in t or "update your app list" in t:
+            apps = scan_shortcuts()
+            try:
+                with open(os.path.join(self.data_dir, "apps.json"), "w", encoding="utf-8") as f:
+                    json.dump(apps, f, ensure_ascii=False)
+            except Exception:
+                pass
+            return "Rescanned — I now know %d programs." % len(apps)
+        if re.search(r"(how many apps|what apps|which apps|installed programs)", t):
+            n = len(load_or_scan(self.data_dir))
+            return "I can see %d programs installed on this PC. Just say 'open' and the name." % n
+
         m = re.search(r"(?:open|launch|start|run) (?:the )?(.+)", t)
         if m:
             return self.open_app(m.group(1).strip())
@@ -458,14 +472,22 @@ class Brain:
         if sys.platform != "win32":
             return "Opening programs and sites works on Windows for now — I'm running on %s." % platform.system()
         target = resolve_target(name)
-        if target is None:
-            return "I couldn't find a program or site called %s on this PC." % name
-        kind, val = target
-        try:
-            os.startfile(val)
-            return ""
-        except Exception:
-            return "I tried to open %s but Windows said no. Is it installed?" % name
+        if target is not None:
+            kind, val = target
+            try:
+                os.startfile(val)
+                return ""
+            except Exception:
+                pass
+        index = load_or_scan(self.data_dir)
+        path = resolve_from_index(name, index)
+        if path:
+            try:
+                os.startfile(path)
+                return ""
+            except Exception:
+                pass
+        return "I couldn't find a program or site called %s on this PC. Say 'refresh apps' if you installed it recently." % name
 
     def set_volume(self, direction):
         try:
