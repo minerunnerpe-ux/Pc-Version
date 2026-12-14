@@ -4,7 +4,7 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from assistant.brain import Brain, fix_command, levenshtein, safe_math, fmt
+from assistant.brain import Brain, fix_command, levenshtein, safe_math, fmt, resolve_target
 
 
 def make_brain():
@@ -78,6 +78,31 @@ def test_notes_roundtrip():
     assert "buy milk" in b.handle("read my notes")
     b.handle("clear my notes")
     assert "no notes yet" in b.handle("read my notes")
+
+
+def test_resolve_targets():
+    assert resolve_target("youtube") == ("web", "https://www.youtube.com")
+    assert resolve_target("microsoft stor") == ("exe", "ms-windows-store:")
+    assert resolve_target("youtube on google chrome") == ("web", "https://www.youtube.com")
+    assert resolve_target("whatsapp") == ("web", "https://web.whatsapp.com")
+    assert resolve_target("zzzqqq") is None
+
+
+def test_natural_language():
+    b = make_brain()
+    r = b.handle("can you open chrome")
+    assert "windows" in r.lower()
+    r = b.handle("watch cats")
+    assert "windows" in r.lower() or "youtube" in r.lower()
+    assert "learn that" in b.handle("i can teach you skills?")
+
+
+def test_name_change():
+    b = make_brain()
+    r = b.handle("your name is Max")
+    assert "Max" in r
+    assert b.name() == "Max"
+    assert "Max" in b.handle("who are you")
 
 
 def test_unknown_gets_clarification():

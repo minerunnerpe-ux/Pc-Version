@@ -55,6 +55,17 @@ POLITENESS_WORDS = {
     "hello", "what", "that", "chat", "note", "notes",
 }
 
+WEBSITES = {
+    "youtube": "https://www.youtube.com", "yt": "https://www.youtube.com",
+    "whatsapp": "https://web.whatsapp.com", "whatsapp web": "https://web.whatsapp.com",
+    "facebook": "https://www.facebook.com", "instagram": "https://www.instagram.com",
+    "twitter": "https://x.com", "x": "https://x.com",
+    "github": "https://www.github.com", "gmail": "https://mail.google.com",
+    "google": "https://www.google.com", "maps": "https://www.google.com/maps",
+    "netflix": "https://www.netflix.com", "reddit": "https://www.reddit.com",
+    "chatgpt": "https://www.chatgpt.com", "telegram": "https://web.telegram.org",
+}
+
 WINDOWS_APPS = {
     "chrome": ["chrome"], "google chrome": ["chrome"],
     "edge": ["msedge"], "notepad": ["notepad"], "calculator": ["calc"],
@@ -63,7 +74,54 @@ WINDOWS_APPS = {
     "powershell": ["powershell"], "paint": ["mspaint"], "word": ["winword"],
     "excel": ["excel"], "spotify": ["spotify"], "discord": ["discord"],
     "steam": ["steam"], "task manager": ["taskmgr"], "settings": ["ms-settings:"],
+    "microsoft store": ["ms-windows-store:"], "store": ["ms-windows-store:"],
+    "terminal": ["wt"], "vscode": ["code"], "code": ["code"],
 }
+
+
+def resolve_target(name):
+    """Find an app or website by loose name. Returns ('web'|'exe', target) or None."""
+    key = name.lower().strip().rstrip("?.!")
+    table = {}
+    for k, v in WEBSITES.items():
+        table[k] = ("web", v)
+    for k, v in WINDOWS_APPS.items():
+        table.setdefault(k, ("exe", v[0]))
+    if key in table:
+        return table[key]
+    contained = [(k, v) for k, v in table.items() if k in key]
+    if contained:
+        contained.sort(key=lambda kv: (key.index(kv[0]), -len(kv[0])))
+        return contained[0][1]
+    best, best_d = None, 10
+    for k, v in table.items():
+        d = levenshtein(key, k)
+        if d < best_d:
+            best_d, best = d, (k, v)
+    if best is None:
+        return None
+    matched_key, matched = best
+    if best_d <= (2 if len(key) >= 6 else 1):
+        return matched
+    if matched_key in key or key in matched_key:
+        return matched
+    return None
+
+
+FILLERS = ["can you please ", "can you ", "could you ", "would you ", "please ",
+           "kindly ", "i want to ", "i would like to ", "i need to ", "you can "]
+
+
+def strip_fillers(t):
+    changed = True
+    while changed:
+        changed = False
+        for f in FILLERS:
+            if t.startswith(f):
+                t = t[len(f):].strip()
+                changed = True
+    t = re.sub(r"\s*for me\s*$", "", t).strip()
+    return t
 
 
 def levenshtein(a, b):
@@ -173,6 +231,7 @@ class Brain:
         t = fix_command(t)
         if not re.search(r"[\u0600-\u06FF]", t):
             t = re.sub(r"\s+", " ", t).strip()
+            t = strip_fillers(t)
 
         skills = self.skills()
         if t in skills:
@@ -189,6 +248,11 @@ class Brain:
             part = "Good morning" if hour < 12 else "Good afternoon" if hour < 18 else "Good evening"
             return random.choice([part + "! %s here. What do you need?" % self.name(),
                                   part + "! How can I help?"])
+        m = re.search(r"(?:change your name to|your name is|your name should be|call you|i'?ll call you) (.+)", t)
+        if m:
+            new_name = m.group(1).strip().strip(".!").title()
+            self.set_name(new_name)
+            return "Done — call me %s." % new_name
         if "how are you" in t:
             return "Running smooth — everything stays on this machine. How are you?"
         if "who are you" in t or "your name" in t:
@@ -197,10 +261,9 @@ class Brain:
             return "You're welcome."
         if "good night" in t:
             return "Good night! I'll be right here."
-        if re.search(r"your name is|call you|i'?ll call you", t):
-            new_name = re.sub(r"^(?:your name is|call you|i'?ll call you)\s*", "", t).strip()
-            self.set_name(new_name.title())
-            return "Done — call me %s." % new_name.title()
+        if "teach you" in t or "you learn" in t or "learn skills" in t:
+            return "Yes! Say: learn that pizza time means set a timer for 30 minutes. " \
+                   "After that, 'pizza time' does it forever. Say 'forget pizza time' to undo."
         if "what can you do" in t or t.startswith("help"):
             return ("I can open programs, search the web out loud, tell time and date, "
                     "set timers and reminders, take notes, remember facts, do math, "
@@ -319,18 +382,30 @@ class Brain:
                 os.remove(self.notes_file)
             return "Notes cleared."
 
-        m = re.search(r"(?:search(?: for| the web for)?|google|look up|look on) (.+)", t)
+        m = re.search(r"(?:open|launch|start|run) (?:the )?(.+)", t)
+        if m:
+            return self.open_app(m.group(1).strip())
+        m = re.search(r"watch (?:the )?(.+)", t)
+        if m:
+            name = m.group(1).strip()
+            if resolve_target(name):
+                return self.open_app(name)
+            if sys.platform == "win32":
+                try:
+                    os.startfile("https://www.youtube.com/results?search_query="
+                                 + requests.utils.quote(name))
+                    return ""
+                except Exception:
+                    pass
+            return "I couldn't find %s to watch here — on the PC I would open a YouTube search for it." % name
+
+        m = re.search(r"^(?:search(?: for| the web for)?|google|look up|look on) (.+)", t)
         if m:
             answer = web_answer(m.group(1).strip())
             return answer or "I searched, but the web gave me nothing useful."
         if re.match(r"^(who|what|when|where|why|which|how|is|are|was|were|do|does|did|can|could|should|tell me about|find)\b", t):
             answer = web_answer(raw.strip())
             return answer or "I searched, but found nothing useful. Want me to try different words?"
-
-        if re.search(r"\b(open|launch|start|run)\b", t):
-            m = re.search(r"\b(?:open|launch|start|run) (?:the )?(.+)", t)
-            if m:
-                return self.open_app(m.group(1).strip())
 
         if re.search(r"\b(lock) (?:the )?(pc|computer|screen)\b", t):
             if sys.platform == "win32":
@@ -381,27 +456,16 @@ class Brain:
 
     def open_app(self, name):
         if sys.platform != "win32":
-            return "Opening programs works on Windows for now — I'm running on %s." % platform.system()
-        key = name.lower().strip()
-        if key in WINDOWS_APPS:
-            try:
-                for candidate in WINDOWS_APPS[key]:
-                    try:
-                        os.startfile(candidate)
-                        return ""
-                    except Exception:
-                        continue
-            except Exception:
-                pass
+            return "Opening programs and sites works on Windows for now — I'm running on %s." % platform.system()
+        target = resolve_target(name)
+        if target is None:
+            return "I couldn't find a program or site called %s on this PC." % name
+        kind, val = target
         try:
-            os.startfile(key)
+            os.startfile(val)
             return ""
         except Exception:
-            try:
-                os.startfile(key + ".exe")
-                return ""
-            except Exception:
-                return "I couldn't find a program called %s on this PC." % name
+            return "I tried to open %s but Windows said no. Is it installed?" % name
 
     def set_volume(self, direction):
         try:
@@ -441,6 +505,20 @@ def web_answer(query):
             extract = r.json().get("extract")
             if extract:
                 return extract
+    except Exception:
+        pass
+    try:
+        r = requests.get("https://en.wikipedia.org/w/api.php",
+                         params={"action": "query", "list": "search", "srsearch": query,
+                                 "format": "json", "srlimit": 1}, timeout=8)
+        hits = r.json().get("query", {}).get("search", [])
+        if hits:
+            r2 = requests.get("https://en.wikipedia.org/api/rest_v1/page/summary/"
+                              + requests.utils.quote(hits[0]["title"]), timeout=8)
+            if r2.status_code == 200:
+                extract = r2.json().get("extract")
+                if extract:
+                    return extract
     except Exception:
         pass
     return None
