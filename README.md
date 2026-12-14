@@ -1,0 +1,56 @@
+# PC Version — Mobile AI on your computer
+
+Same assistant as the phone app. Same brain, same memory, same personality —
+new body: your Windows PC.
+
+## Quick start (5 minutes)
+
+1. Install [Python 3.11+](https://www.python.org/downloads/) — check "Add Python to PATH" during install.
+2. Open Command Prompt in this folder and run:
+   ```
+   pip install -r requirements.txt
+   python -m assistant.main --text
+   ```
+3. Type commands. No microphone needed. Example:
+   ```
+   you> what time is it
+   you> note that buy milk
+   you> learn that pizza time means set a timer for 30 minutes
+   ```
+
+## Voice mode (the real Jarvis)
+
+```
+pip install pyaudio pycaw
+python -m assistant.main
+```
+Say **"hey Mobile AI"** (or the name you taught him) → beep → command.
+The first run downloads the voice model (~40 MB, one time).
+
+## What he can do on PC
+
+- Open programs: "open chrome", "open calculator", "open spotify"
+- Answer questions out loud (web search, screen untouched)
+- Timers, reminders, notes, memory ("remember that X is Y")
+- Math, unit conversion, time, date, system info
+- Lock / sleep / shut down the PC by voice (30-second cancel window)
+- Volume up / down / mute (needs `pip install pycaw`)
+- Learn new skills: "learn that X means Y"
+- **Phone link**: watch for commands sent from your phone (see below)
+
+## The phone link (Jarvis mode)
+
+The PC watches `link/inbox.json` in this repo. Your phone writes a command
+there; the PC executes it and replies to `link/outbox.json`.
+
+Run on the PC:
+```
+set GITHUB_TOKEN=your_token
+python -m assistant.link
+```
+
+## Same memory as the phone
+
+He stores skills, memory and notes in `~/.mobileai/` using the same file
+formats as the Android app — copy those files over and the PC knows
+everything the phone knows.
