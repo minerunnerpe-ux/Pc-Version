@@ -133,3 +133,58 @@ def test_unknown_gets_clarification():
     b = make_brain()
     r = b.handle("zzzqqq xyzzy")
     assert "remind" in r.lower() or "open something" in r.lower()
+
+
+def test_trim_for_speech():
+    from assistant.brain import trim_for_speech
+    assert trim_for_speech("short answer") == "short answer"
+    long = "First sentence here. " * 40
+    out = trim_for_speech(long)
+    assert len(out) <= 330
+    assert out.endswith(".")
+    assert "  " not in out
+
+
+def test_parse_actions():
+    from assistant.mind import parse_actions
+    speech, actions = parse_actions(
+        "Opening it now. [[open:chrome]] [[note:buy milk]] [[timer:5:tea]]")
+    assert "Opening it now" in speech
+    assert "[[" not in speech
+    assert ("open", "chrome") in actions
+    assert ("note", "buy milk") in actions
+    assert ("timer", "5:tea") in actions
+
+
+def test_parse_actions_no_tags():
+    from assistant.mind import parse_actions
+    speech, actions = parse_actions("Just talking, no actions.")
+    assert speech == "Just talking, no actions."
+    assert actions == []
+
+
+def test_name_lead_stripped():
+    b = make_brain()
+    b.handle("your name is Max")
+    assert b.name() == "Max"
+    r = b.handle("max what time is it")
+    assert "It's" in r
+    r2 = b.handle("ok so what time is it")
+    assert "It's" in r2
+
+
+def test_mind_fallback_when_unconfigured():
+    b = make_brain()
+    assert b.mind is None
+    r = b.handle("explain quantum tunneling in simple words")
+    assert r  # falls back to clarification, doesn't crash
+
+
+def test_execute_action_note_and_remember():
+    b = make_brain()
+    out = b.execute_action("note", "buy milk")
+    assert out == "Noted."
+    assert "buy milk" in b.read_notes()
+    out2 = b.execute_action("remember", "birthday=may 5")
+    assert out2 == "Remembered."
+    assert b.memory()["birthday"] == "may 5"

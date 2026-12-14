@@ -12,6 +12,7 @@ import platform
 import requests
 
 from .launcher import load_or_scan, resolve_from_index, scan_shortcuts
+from .mind import Mind, load_config as load_mind_config
 
 DATA_DIR = os.path.join(os.path.expanduser("~"), ".mobileai")
 MAX_DEPTH = 4
@@ -114,6 +115,25 @@ FILLERS = ["can you please ", "can you ", "could you ", "would you ", "please ",
            "kindly ", "i want to ", "i would like to ", "i need to ", "you can "]
 
 
+LEADS = ["ok so ", "okay so ", "ok then ", "okay then ", "so ", "ok ", "okay ",
+         "well ", "um ", "uh ", "listen ", "by the way "]
+
+
+def strip_leads(t, assistant_name):
+    changed = True
+    while changed:
+        changed = False
+        name = assistant_name.lower().strip()
+        if name and t.startswith(name + " ") and len(t) > len(name) + 1:
+            t = t[len(name) + 1:].strip()
+            changed = True
+        for lead in LEADS:
+            if t.startswith(lead) and len(t) > len(lead):
+                t = t[len(lead):].strip()
+                changed = True
+    return t
+
+
 def strip_fillers(t):
     changed = True
     while changed:
@@ -181,9 +201,10 @@ def fmt(n):
 
 
 class Brain:
-    def __init__(self, say=None, data_dir=None):
+    def __init__(self, say=None, data_dir=None, mind=None):
         self.say = say or (lambda text: None)
         self.data_dir = data_dir or DATA_DIR
+        self.mind = mind
         os.makedirs(self.data_dir, exist_ok=True)
         self.skills_file = os.path.join(self.data_dir, "skills.json")
         self.memory_file = os.path.join(self.data_dir, "memory.json")
@@ -234,6 +255,7 @@ class Brain:
         if not re.search(r"[\u0600-\u06FF]", t):
             t = re.sub(r"\s+", " ", t).strip()
             t = strip_fillers(t)
+            t = strip_leads(t, self.name())
 
         skills = self.skills()
         if t in skills:
@@ -445,8 +467,65 @@ class Brain:
         if m:
             return self.set_volume(m.group(1))
 
+        if self.mind:
+            speech, actions = self.mind.think(raw.strip())
+            if speech is not None:
+                results = []
+                for kind, arg in actions:
+                    outcome = self.execute_action(kind, arg)
+                    if outcome:
+                        results.append(outcome)
+                return " ".join(x for x in ([speech] + results) if x)
         self.pending_learn = t
         return random.choice(CLARIFICATIONS)
+
+    def execute_action(self, kind, arg):
+        try:
+            if kind == "open":
+                return self.open_app(arg)
+            if kind == "search":
+                return web_answer(arg) or ""
+            if kind == "note":
+                with open(self.notes_file, "a", encoding="utf-8") as f:
+                    f.write(arg + "\n")
+                return "Noted."
+            if kind == "remember":
+                if "=" in arg:
+                    key, value = arg.split("=", 1)
+                    mem = self.memory()
+                    mem[key.strip()] = value.strip()
+                    self._save_json(self.memory_file, mem)
+                    return "Remembered."
+                return ""
+            if kind == "timer":
+                parts = arg.split(":", 1)
+                minutes = int(re.sub(r"[^0-9]", "", parts[0]) or 0)
+                label = parts[1] if len(parts) > 1 else "Timer"
+                if minutes > 0:
+                    return self.set_timer(minutes, "minute", label)
+                return ""
+            if kind in ("volume",):
+                return self.set_volume(arg if arg in ("up", "down", "mute") else "mute")
+            if kind == "lock":
+                return self.handle("lock the pc")
+            if kind == "shutdown":
+                return self.handle("shut down the pc")
+            if kind == "screenshot":
+                return self.take_screenshot()
+        except Exception:
+            return ""
+        return ""
+
+    def take_screenshot(self):
+        try:
+            import pyautogui
+            path = os.path.join(os.path.expanduser("~"), "Pictures")
+            os.makedirs(path, exist_ok=True)
+            fpath = os.path.join(path, "mobileai-shot-%d.png" % int(time.time()))
+            pyautogui.screenshot(fpath)
+            return "Screenshot saved."
+        except Exception:
+            return "Screenshots need: pip install pyautogui"
 
     def read_notes(self):
         try:
@@ -508,16 +587,26 @@ class Brain:
             return "Volume control needs the pycaw package — run: pip install pycaw"
 
 
+def trim_for_speech(text, limit=320):
+    text = " ".join(text.split())
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    if "." in cut:
+        cut = cut[:cut.rfind(".") + 1]
+    return cut.strip()
+
+
 def web_answer(query):
     try:
         r = requests.get("https://api.duckduckgo.com/",
                          params={"q": query, "format": "json", "no_html": 1}, timeout=8)
         data = r.json()
         if data.get("AbstractText"):
-            return data["AbstractText"]
+            return trim_for_speech(data["AbstractText"])
         for topic in data.get("RelatedTopics", []):
             if isinstance(topic, dict) and topic.get("Text"):
-                return topic["Text"]
+                return trim_for_speech(topic["Text"])
     except Exception:
         pass
     try:
@@ -540,7 +629,7 @@ def web_answer(query):
             if r2.status_code == 200:
                 extract = r2.json().get("extract")
                 if extract:
-                    return extract
+                    return trim_for_speech(extract)
     except Exception:
         pass
     return None

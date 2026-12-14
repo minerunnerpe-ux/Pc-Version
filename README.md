@@ -54,3 +54,34 @@ python -m assistant.link
 He stores skills, memory and notes in `~/.mobileai/` using the same file
 formats as the Android app — copy those files over and the PC knows
 everything the phone knows.
+
+## Give it a mind (LLM, optional)
+
+Without setup the assistant runs on fast built-in reflexes. To make it understand
+anything you say — not just commands — create `C:\Users\<you>\.mobileai\mind.json`:
+
+```json
+{
+  "provider": "groq",
+  "model": "llama-3.3-70b-versatile",
+  "api_key": "gsk_your_key_here"
+}
+```
+
+- **Groq (recommended for slow internet)** — free key from
+  [console.groq.com](https://console.groq.com). Only tiny text goes online
+  (kilobytes per question), answers come back in under a second.
+- **Ollama (fully offline, unlimited)** — install from [ollama.com](https://ollama.com),
+  run `ollama pull llama3.2`, then use:
+
+```json
+{
+  "provider": "ollama",
+  "model": "llama3.2"
+}
+```
+
+Once `mind.json` exists the brain uses it automatically for anything the reflexes
+don't recognize. It can speak naturally AND act: it emits action tags like
+`[[open:chrome]]`, `[[note:buy milk]]`, `[[timer:10:tea]]`, `[[remember:k=v]]`,
+`[[volume:down]]`, `[[screenshot]]` — the body executes them.

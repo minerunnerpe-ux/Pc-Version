@@ -62,6 +62,12 @@ def run_voice(brain, mouth):
 def main():
     mouth = Mouth()
     brain = Brain(say=mouth.speak)
+    mind = Mind(brain.data_dir, name_provider=brain.name)
+    brain.mind = mind
+    if mind.disabled_reason:
+        print("[mind] off (%s) - reflexes only" % mind.disabled_reason)
+        print("[mind] to enable: edit ~/.mobileai/mind.json with a Groq key or Ollama")
+
     if "--text" in sys.argv:
         run_text(brain, mouth)
     else:
